@@ -1,11 +1,10 @@
-﻿using System.Runtime.ConstrainedExecution;
-
+﻿
 class Program
 {
     static void Main()
     // . - земля
     // # - стена
-    // W - вода
+    // ~ - вода
     // ^ - лава
     // P - игрок
     {
@@ -21,8 +20,8 @@ class Program
             "5 - Восстановить снимок\n"+
             "0 - Выход");
         
-            int nomber = Convert.ToInt32(Console.ReadLine());
-            switch (nomber)
+            int command = Convert.ToInt32(Console.ReadLine());
+            switch (command)
             {
                 case 1:
                 Console.WriteLine(newMap.ShowMap());
@@ -33,7 +32,8 @@ class Program
                     while (true)
                     {
                         xCell = Convert.ToInt32(Console.ReadLine());
-                        if (xCell > 0 && xCell < 11)
+                        // width 10 и height 6
+                        if (xCell > 0 && xCell <= newMap.GetWidth())
                         {
                             break;
                         }
@@ -44,7 +44,7 @@ class Program
                     while (true)
                     {
                         yCell = Convert.ToInt32(Console.ReadLine());
-                        if (yCell > 0 && yCell < 7)
+                        if (yCell > 0 && yCell <= newMap.GetHeight())
                         {
                             break;
                         }
@@ -57,17 +57,17 @@ class Program
                         "2 - Стена\n" +
                         "3 - Вода\n" +
                         "4 - Лава\n");
-                    int TypeCell;
+                    int cellType;
                     while (true)
                     {
-                        TypeCell = Convert.ToInt32(Console.ReadLine());
-                        if (TypeCell > 0 && TypeCell < 5)
+                        cellType = Convert.ToInt32(Console.ReadLine());
+                        if (cellType > 0 && cellType < 5)
                         {
                             break;
                         }
                         Console.WriteLine("Введите число от 1 до 4!");
                     }
-                    newMap.ChangeCell(xCell - 1, yCell - 1, TypeCell);
+                    newMap.ChangeCell(xCell - 1, yCell - 1, cellType);
                     Console.WriteLine("Клетка изменена!");
                     Console.WriteLine(newMap.ShowMap());
                     break;
@@ -79,7 +79,7 @@ class Program
                     { 
                         Console.WriteLine("Введите координату X: ");
                         xPl = Convert.ToInt32(Console.ReadLine());
-                        if (xPl > 0 && xPl<11)
+                        if (xPl > 0 && xPl<= newMap.GetWidth())
                         {
                             break;
                         }
@@ -89,10 +89,10 @@ class Program
                     {
                         Console.WriteLine("Введите координату Y: ");
                         yPl = Convert.ToInt32(Console.ReadLine());
-                        if (yPl > 0 && yPl < 7)
+                        if (yPl > 0 && yPl <= newMap.GetHeight())
                         {
                             newMap.PlayerCell(xPl - 1, yPl - 1);
-                            Console.WriteLine("Клетка изменена!");
+                            Console.WriteLine("Игрок перемещён!");
                             Console.WriteLine(newMap.ShowMap());
                             break;
                         }
@@ -104,9 +104,13 @@ class Program
                     Console.WriteLine("Снимок создан!");
                     break;
                 case 5:
-                    newMap.recovery();
-                    Console.WriteLine("Снимок восстановлен!");
-                    Console.WriteLine(newMap.ShowMap());
+                    if (newMap.Recovery() == true)
+                    {
+                        Console.WriteLine("Снимок восстановлен!");
+                        Console.WriteLine(newMap.ShowMap());
+                        break;
+                    }
+                    else Console.WriteLine("Снимок ещё не создан!");
                     break;
                 case 0:
                     return;
@@ -125,7 +129,7 @@ struct Cell
 }
 struct Player
 {
-    public Position position;
+    public Position Position;
 }
 class Map
 {
@@ -135,6 +139,7 @@ class Map
     string lineSnapshot;
     Cell[,] cells;
     Player player;
+    Player playerSnapshot;
 
     public Map()
     {
@@ -142,45 +147,53 @@ class Map
         width = Convert.ToInt32(size[0]);
         height = Convert.ToInt32(size[1]);
         cells = new Cell[width, height];
-        player.position.X = 5;
-        player.position.Y = 3;
     }
-    public void recovery()
+    public int GetWidth()
     {
-        string[] lineInterim=lineSnapshot.Split("\n");
-        for (int i = 0; i < height; i++)
+        return width;
+    }
+    public int GetHeight()
+    {
+        return height;
+    }
+    public bool Recovery()
+    {
+        if (lineSnapshot == null)
         {
-            for (int j = 0; j < width; j++)
+            return false;
+        }
+        else
+        {
+            player = playerSnapshot;
+            string[] lineInterim=lineSnapshot.Split("\n");
+            for (int i = 0; i < height; i++)
             {
-                cells[j, i].Type = lineInterim[i][j];
-                if (cells[j, i].Type == 'P')
+                for (int j = 0; j < width; j++)
                 {
-                    cells[j, i].Type = '.';
-                    player.position.X = j;
-                    player.position.Y = i;
+                    cells[j, i].Type = lineInterim[i][j];
+                    //приравниваем осн игрока к структуре, которую копировали с него в Snapshot
                 }
             }
+            return true;
+
         }
     }
     public void Snapshot()
     {
         lineSnapshot = "";
+        playerSnapshot = player;
         for (int i = 0; i < height; i++)
         {
             for (int j = 0; j < width; j++)
             {
-                if (j == player.position.X && i == player.position.Y)
-                {
-                    lineSnapshot += "P";
-                }
-                else lineSnapshot += cells[j,i].Type;
+                lineSnapshot += cells[j, i].Type;
             }
             lineSnapshot += "\n";
         }
     }
-    public void ChangeCell(int x, int y, int Tupe)
+    public void ChangeCell(int x, int y, int Type)
     {
-        switch (Tupe)
+        switch (Type)
         {
             case 1:
                 cells[x, y].Type = '.';
@@ -198,13 +211,8 @@ class Map
     }
     public void PlayerCell(int x,int y)
     {
-        player.position.X= x;
-        player.position.Y= y;
-    }
-    public void AnotherCell(int width, int height)
-    {
-        player.position.X = width;
-        player.position.Y = height;
+        player.Position.X= x;
+        player.Position.Y= y;
     }
     public void FillMap()
     {
@@ -217,6 +225,8 @@ class Map
                 //сначала находим нужнкю строчку потом нужный эл из этой строчки
                 if (cells[j, i].Type=='P')
                 {
+                    player.Position.X = j;
+                    player.Position.Y = i;
                     cells[j, i].Type = '.';
                     // char ' ' str " "
                 }
@@ -231,7 +241,7 @@ class Map
         {
             for (int j = 0; j < width; j++)
             {
-                if (i==player.position.Y && j== player.position.X)
+                if (i==player.Position.Y && j== player.Position.X)
                 {
                     lines += 'P';
                 }
