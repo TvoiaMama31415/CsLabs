@@ -182,7 +182,7 @@ class Program
         }
     }
 }
-class Player
+public class Player
 {
     private string _login; 
     public string Login => _login;
@@ -237,7 +237,7 @@ class Player
         _isOnline = isOnline;
     }
 }
-class Server
+public class Server
 {
     private List<Player> _players = new List<Player>();
     public List<Player> Players
