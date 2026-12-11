@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using System.Text;
 
 class Program
 {
@@ -180,12 +181,14 @@ class Inventory
     }
     public string GetInfo()
     {
-        string line = "";
+        StringBuilder line = new StringBuilder();
+
         for (int i = 0; i < _stacks.Count; i++)
         {
-            line += $"{i + 1}. {_stacks[i].ToString()}\n";
+            line.AppendLine($"{i + 1}. {_stacks[i]}");
         }
-        return line;
+
+        return line.ToString();
     }
     public bool MergeStacks(int stack1, int stack2)
     {
