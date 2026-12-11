@@ -184,7 +184,7 @@ class Program
 }
 public class Player
 {
-    private string _login; 
+    private readonly string _login;
     public string Login => _login;
     // { get } можно читать
     // { set } можно записать 
@@ -221,6 +221,11 @@ public class Player
     }
     public Player(string login, int level, int health, bool isOnline)
     {
+        if (string.IsNullOrWhiteSpace(login))
+        {
+            throw new ArgumentException("Логин не должен быть пустым!");
+        }
+
         if (level < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(level));
@@ -239,11 +244,11 @@ public class Player
 }
 public class Server
 {
-    private List<Player> _players = new List<Player>();
-    public List<Player> Players
-    {
-        get { return _players; }
-    }
+    private readonly List<Player> _players = new List<Player>();
+
+    public IReadOnlyList<Player> Players => _players.AsReadOnly();
+    // IReadOnlyList интерфейс, который предоставляет возможность читать элементы списка, но не позволяет добавлять или удалять их через него.
+    // AsReadOnly() создаёт доступную только для чтения оболочку над списком.
     private Dictionary<string, Player> _playersByLogin = new Dictionary<string, Player>();
     public string GetInfo(Player player) 
     {
