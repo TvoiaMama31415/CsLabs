@@ -1,7 +1,7 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using Newtonsoft.Json;
 
 namespace sem_1_lab_05_save_manager
@@ -54,43 +54,110 @@ namespace sem_1_lab_05_save_manager
 
         private static void Main()
         {
+            List<SaveEntry> entries;
+
             try
             {
                 Directory.CreateDirectory(SavesDir);
                 Directory.CreateDirectory(BackupsDir);
+                entries = LoadIndex(IndexPath);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
-                Console.WriteLine($"Не удалось создать каталоги: {ex.Message}");
-                return;
-            }
-
-            List<SaveEntry>? entries = LoadIndex(IndexPath);
-
-            if (entries is null)
-            {
+                Console.WriteLine($"Не удалось начать работу: {ex.Message}");
                 return;
             }
 
             while (true)
             {
-                PrintMenu();
+                Console.WriteLine("""
+
+                    ==== МЕНЮ ====
+                    1. Показать список сохранений
+                    2. Посмотреть данные сохранения
+                    3. Изменить данные персонажа
+                    4. Создать резервную копию
+                    5. Восстановить резервную копию
+                    6. Удалить сохранение
+                    7. Выйти
+                    """);
+                Console.Write("Выберите действие: ");
                 string? choice = Console.ReadLine();
+
+                // Для команд 2–6 выбор сохранения выполняется одинаково.
+                SaveEntry? entry = null;
+                if (choice is "2" or "3" or "4" or "5" or "6")
+                {
+                    Console.Write("Введите имя сохранения: ");
+                    string saveName = Console.ReadLine()?.Trim() ?? "";
+                    entry = FindByName(entries, saveName);
+
+                    if (entry is null)
+                    {
+                        Console.WriteLine($"Сохранение '{saveName}' не найдено.");
+                        continue;
+                    }
+                }
 
                 try
                 {
                     switch (choice)
                     {
                         case "1":
-                            PrintIndex(entries);
+                            Console.WriteLine(GetIndexInfo(entries));
                             break;
 
                         case "2":
+                            {
+                                SaveData save = LoadSave(SavesDir, entry!);
+                                Console.WriteLine(GetSaveInfo(entry!, save));
+                                break;
+                            }
+
                         case "3":
+                            {
+                                SaveData save = LoadSave(SavesDir, entry!);
+                                Console.WriteLine("Пустой ввод оставляет прежнее значение.");
+
+                                Console.Write($"Персонаж ({save.Character}): ");
+                                save.Character = GetUpdatedText(Console.ReadLine(), save.Character);
+
+                                Console.Write($"Карта ({save.Map}): ");
+                                save.Map = GetUpdatedText(Console.ReadLine(), save.Map);
+
+                                Console.Write($"X ({save.Position.X}): ");
+                                save.Position.X = GetUpdatedNumber(Console.ReadLine(), save.Position.X);
+
+                                Console.Write($"Y ({save.Position.Y}): ");
+                                save.Position.Y = GetUpdatedNumber(Console.ReadLine(), save.Position.Y);
+
+                                Console.Write($"Здоровье ({save.Health}): ");
+                                save.Health = GetUpdatedNumber(Console.ReadLine(), save.Health);
+
+                                Console.WriteLine($"Текущий инвентарь: {string.Join(", ", save.Inventory)}");
+                                Console.Write("Предметы через запятую (Enter — оставить, - — очистить): ");
+                                save.Inventory = GetUpdatedInventory(Console.ReadLine(), save.Inventory);
+
+                                EditSave(SavesDir, IndexPath, entries, entry!, save);
+                                Console.WriteLine("Изменения сохранены.");
+                                break;
+                            }
+
                         case "4":
+                            CreateBackup(SavesDir, BackupsDir, entry!);
+                            Console.WriteLine("Резервная копия создана.");
+                            break;
+
                         case "5":
+                            RestoreBackup(SavesDir, BackupsDir, entry!);
+                            entry!.UpdatedAt = DateTime.Now;
+                            SaveIndex(IndexPath, entries);
+                            Console.WriteLine("Сохранение восстановлено.");
+                            break;
+
                         case "6":
-                            ExecuteSaveCommand(choice, entries);
+                            DeleteSave(SavesDir, IndexPath, entries, entry!);
+                            Console.WriteLine($"Сохранение '{entry!.Name}' удалено.");
                             break;
 
                         case "7":
@@ -102,191 +169,92 @@ namespace sem_1_lab_05_save_manager
                             break;
                     }
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException or ArgumentException)
                 {
                     Console.WriteLine($"Не удалось выполнить операцию: {ex.Message}");
                 }
             }
         }
 
-        private static void PrintMenu()
+        public static List<SaveEntry> LoadIndex(string indexPath)
         {
-            Console.WriteLine("""
+            string json = File.ReadAllText(indexPath);
+            List<SaveEntry>? entries = JsonConvert.DeserializeObject<List<SaveEntry>>(json);
 
-                ==== МЕНЮ ====
-                1. Показать список сохранений
-                2. Посмотреть данные сохранения
-                3. Изменить данные персонажа
-                4. Создать резервную копию
-                5. Восстановить резервную копию
-                6. Удалить сохранение
-                7. Выйти
-                """);
+            if (entries is null)
+            {
+                throw new JsonException("Индекс не содержит списка сохранений.");
+            }
 
-            Console.Write("Выберите действие: ");
-        }
-
-        private static void PrintIndex(List<SaveEntry> entries)
-        {
-            Console.WriteLine($"Сохранений: {entries.Count}");
+            HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (SaveEntry entry in entries)
             {
-                Console.WriteLine(
-                    $"- {entry.Name} ({entry.FileName}), {entry.UpdatedAt.ToString(DateFormat)}");
-            }
-        }
-
-        private static void ExecuteSaveCommand(
-            string choice, List<SaveEntry> entries)
-        {
-            SaveEntry? entry = SelectSave(entries);
-
-            if (entry is null)
-            {
-                return;
-            }
-
-            switch (choice)
-            {
-                case "2":
-                    ViewSave(entry);
-                    break;
-
-                case "3":
-                    EditSave(SavesDir, IndexPath, entries, entry);
-                    break;
-
-                case "4":
-                    CreateBackup(SavesDir, BackupsDir, entry);
-                    break;
-
-                case "5":
-                    RestoreBackup(SavesDir, BackupsDir, entry);
-                    break;
-
-                case "6":
-                    DeleteSave(SavesDir, IndexPath, entries, entry);
-                    break;
-            }
-        }
-
-        private static SaveEntry? SelectSave(List<SaveEntry> entries)
-        {
-            Console.Write("Введите имя сохранения: ");
-
-            string saveName = Console.ReadLine()?.Trim() ?? "";
-
-            SaveEntry? entry = FindByName(entries, saveName);
-
-            if (entry is null)
-            {
-                Console.WriteLine($"Сохранение '{saveName}' не найдено.");
-            }
-
-            return entry;
-        }
-
-        public static List<SaveEntry>? LoadIndex(string indexPath)
-        {
-            try
-            {
-                string json = File.ReadAllText(indexPath);
-
-                List<SaveEntry>? entries =
-                    JsonConvert.DeserializeObject<List<SaveEntry>>(json);
-
-                if (entries is null)
+                if (entry is null || string.IsNullOrWhiteSpace(entry.Name) ||
+                    string.IsNullOrWhiteSpace(entry.FileName) ||
+                    entry.FileName != Path.GetFileName(entry.FileName) ||
+                    entry.FileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                    entry.FileName == "." || entry.FileName == "..")
                 {
-                    Console.WriteLine(
-                        $"Индекс {indexPath} не содержит списка сохранений.");
-
-                    return null;
+                    throw new JsonException("Индекс содержит некорректную запись.");
                 }
 
-                foreach (SaveEntry entry in entries)
+                if (!names.Add(entry.Name) || !files.Add(entry.FileName))
                 {
-                    if (entry is null ||
-                        string.IsNullOrWhiteSpace(entry.Name) ||
-                        string.IsNullOrWhiteSpace(entry.FileName) ||
-                        entry.FileName != Path.GetFileName(entry.FileName) ||
-                        entry.FileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                        entry.FileName == "." ||
-                        entry.FileName == "..")
-                    {
-                        Console.WriteLine(
-                            $"Индекс {indexPath} содержит некорректную запись.");
-
-                        return null;
-                    }
+                    throw new JsonException("В индексе повторяется имя сохранения или файла.");
                 }
-
-                return entries;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-            {
-                Console.WriteLine(
-                    $"Не удалось прочитать индекс {indexPath}: {ex.Message}");
 
-                return null;
-            }
+            return entries;
         }
 
-        public static SaveData? LoadSave(
-            string savesDirectory, SaveEntry entry)
+        public static SaveData LoadSave(string savesDirectory, SaveEntry entry)
         {
             string path = Path.Combine(savesDirectory, entry.FileName);
+            string json = File.ReadAllText(path);
+            SaveData? save = JsonConvert.DeserializeObject<SaveData>(json);
 
-            try
+            if (save is null || save.Position is null || save.Inventory is null)
             {
-                string json = File.ReadAllText(path);
-
-                SaveData? save =
-                    JsonConvert.DeserializeObject<SaveData>(json);
-
-                if (save is null ||
-                    save.Position is null ||
-                    save.Inventory is null)
-                {
-                    Console.WriteLine(
-                        $"Сохранение '{entry.Name}' ({path}) повреждено.");
-
-                    return null;
-                }
-
-                return save;
+                throw new JsonException($"Сохранение '{entry.Name}' повреждено.");
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-            {
-                Console.WriteLine(
-                    $"Не удалось прочитать сохранение '{entry.Name}' ({path}): {ex.Message}");
 
-                return null;
-            }
+            return save;
         }
 
-        public static void PrintSave(SaveEntry entry, SaveData save)
+        public static string GetIndexInfo(List<SaveEntry> entries)
         {
-            Console.WriteLine($"Имя слота: {entry.Name}");
-            Console.WriteLine($"Файл: {entry.FileName}");
+            StringBuilder result = new StringBuilder();
+            result.AppendLine($"Сохранений: {entries.Count}");
 
-            Console.WriteLine(
-                $"Изменено: {entry.UpdatedAt.ToString(DateFormat)}");
+            foreach (SaveEntry entry in entries)
+            {
+                result.AppendLine($"- {entry.Name} ({entry.FileName}), {entry.UpdatedAt.ToString(DateFormat)}");
+            }
 
-            Console.WriteLine($"Персонаж: {save.Character}");
-            Console.WriteLine($"Карта: {save.Map}");
-            Console.WriteLine($"Позиция: X={save.Position.X}, Y={save.Position.Y}");
-            Console.WriteLine($"Здоровье: {save.Health}");
-            Console.WriteLine($"Инвентарь: {string.Join(", ", save.Inventory)}");
+            return result.ToString().TrimEnd();
         }
 
-        public static SaveEntry? FindByName(
-            List<SaveEntry> entries, string name)
+        public static string GetSaveInfo(SaveEntry entry, SaveData save)
+        {
+            return $"""
+                Имя слота: {entry.Name}
+                Файл: {entry.FileName}
+                Изменено: {entry.UpdatedAt.ToString(DateFormat)}
+                Персонаж: {save.Character}
+                Карта: {save.Map}
+                Позиция: X={save.Position.X}, Y={save.Position.Y}
+                Здоровье: {save.Health}
+                Инвентарь: {string.Join(", ", save.Inventory)}
+                """;
+        }
+
+        public static SaveEntry? FindByName(List<SaveEntry> entries, string name)
         {
             foreach (SaveEntry entry in entries)
             {
-                if (string.Equals(
-                    entry.Name, name, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase))
                 {
                     return entry;
                 }
@@ -295,94 +263,41 @@ namespace sem_1_lab_05_save_manager
             return null;
         }
 
-        private static void ViewSave(SaveEntry entry)
+        public static void EditSave(string savesDirectory, string indexPath,
+            List<SaveEntry> entries, SaveEntry entry, SaveData save)
         {
-            SaveData? save = LoadSave(SavesDir, entry);
-
-            if (save is not null)
+            if (save.Health < 0)
             {
-                PrintSave(entry, save);
+                throw new ArgumentOutOfRangeException(nameof(save.Health), "Здоровье не может быть отрицательным.");
             }
-        }
-
-        public static void EditSave(
-            string savesDirectory,
-            string indexPath,
-            List<SaveEntry> entries,
-            SaveEntry entry)
-        {
-            SaveData? save = LoadSave(savesDirectory, entry);
-
-            if (save is null)
-            {
-                return;
-            }
-
-            Console.WriteLine("Пустой ввод оставляет прежнее значение.");
-
-            save.Character = ReadText("Персонаж", save.Character);
-            save.Map = ReadText("Карта", save.Map);
-            save.Position.X = ReadNumber("X", save.Position.X);
-            save.Position.Y = ReadNumber("Y", save.Position.Y);
-            save.Health = ReadNumber("Здоровье", save.Health);
-            save.Inventory = ReadInventory(save.Inventory);
 
             SaveGame(savesDirectory, entry, save);
-
             entry.UpdatedAt = DateTime.Now;
-
             SaveIndex(indexPath, entries);
-
-            Console.WriteLine("Сохранено.");
         }
 
-        private static string ReadText(
-            string label, string currentValue)
+        private static string GetUpdatedText(string? input, string currentValue)
         {
-            Console.Write($"{label} ({currentValue}): ");
-
-            string? input = Console.ReadLine();
-
-            return string.IsNullOrWhiteSpace(input)
-                ? currentValue
-                : input.Trim();
+            return string.IsNullOrWhiteSpace(input) ? currentValue : input.Trim();
         }
 
-        private static int ReadNumber(
-            string label, int currentValue)
+        private static int GetUpdatedNumber(string? input, int currentValue)
         {
-            while (true)
+            if (string.IsNullOrWhiteSpace(input))
             {
-                Console.Write($"{label} ({currentValue}): ");
-
-                string? input = Console.ReadLine();
-
-                if (string.IsNullOrWhiteSpace(input))
-                {
-                    return currentValue;
-                }
-
-                if (int.TryParse(input, out int number))
-                {
-                    return number;
-                }
-
-                Console.WriteLine(
-                    "Введите целое число или оставьте поле пустым.");
+                return currentValue;
             }
+
+            if (int.TryParse(input, out int number))
+            {
+                return number;
+            }
+
+            throw new FormatException("Введите целое число. Изменения не сохранены.");
         }
 
-        private static List<string> ReadInventory(
-            List<string> currentInventory)
+        private static List<string> GetUpdatedInventory(string? input, List<string> currentInventory)
         {
-            Console.WriteLine(
-                $"Текущий инвентарь: {string.Join(", ", currentInventory)}");
-
-            Console.Write(
-                "Введите предметы через запятую (Enter — оставить, - — очистить): ");
-
-            string? input = Console.ReadLine();
-
             if (string.IsNullOrWhiteSpace(input))
             {
                 return currentInventory;
@@ -394,121 +309,55 @@ namespace sem_1_lab_05_save_manager
             }
 
             string[] items = input.Split(',',
-                StringSplitOptions.RemoveEmptyEntries |
-                StringSplitOptions.TrimEntries);
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-            return items.Length == 0
-                ? currentInventory
-                : new List<string>(items);
+            return items.Length == 0 ? currentInventory : new List<string>(items);
         }
 
-        public static void SaveGame(
-            string savesDirectory,
-            SaveEntry entry,
-            SaveData save)
+        public static void SaveGame(string savesDirectory, SaveEntry entry, SaveData save)
         {
             Directory.CreateDirectory(savesDirectory);
-
             string path = Path.Combine(savesDirectory, entry.FileName);
-
-            string json = JsonConvert.SerializeObject(
-                save, Formatting.Indented);
-
+            string json = JsonConvert.SerializeObject(save, Formatting.Indented);
             File.WriteAllText(path, json);
         }
 
-        public static void SaveIndex(
-            string indexPath, List<SaveEntry> entries)
+        public static void SaveIndex(string indexPath, List<SaveEntry> entries)
         {
             JsonSerializerSettings settings = new JsonSerializerSettings
             {
                 DateFormatString = DateFormat
             };
 
-            string json = JsonConvert.SerializeObject(
-                entries, Formatting.Indented, settings);
-
+            string json = JsonConvert.SerializeObject(entries, Formatting.Indented, settings);
             File.WriteAllText(indexPath, json);
         }
 
-        public static void CreateBackup(
-            string savesDirectory,
-            string backupsDirectory,
-            SaveEntry entry)
+        public static void CreateBackup(string savesDirectory, string backupsDirectory, SaveEntry entry)
         {
-            string source = Path.Combine(
-                savesDirectory, entry.FileName);
-
-            string destination = Path.Combine(
-                backupsDirectory, entry.FileName);
-
-            if (!File.Exists(source))
-            {
-                Console.WriteLine(
-                    $"Файл сохранения не найден: {source}");
-
-                return;
-            }
-
+            string source = Path.Combine(savesDirectory, entry.FileName);
+            string destination = Path.Combine(backupsDirectory, entry.FileName);
             Directory.CreateDirectory(backupsDirectory);
-
             File.Copy(source, destination, overwrite: true);
-
-            Console.WriteLine(
-                $"Резервная копия создана: {destination}");
         }
 
-        public static void RestoreBackup(
-            string savesDirectory,
-            string backupsDirectory,
-            SaveEntry entry)
+        public static void RestoreBackup(string savesDirectory, string backupsDirectory, SaveEntry entry)
         {
-            string source = Path.Combine(
-                backupsDirectory, entry.FileName);
-
-            string destination = Path.Combine(
-                savesDirectory, entry.FileName);
-
-            if (!File.Exists(source))
-            {
-                Console.WriteLine(
-                    $"Резервная копия не найдена: {source}");
-
-                return;
-            }
-
+            // Проверяем JSON копии, прежде чем перезаписывать сохранение.
+            LoadSave(backupsDirectory, entry);
+            string source = Path.Combine(backupsDirectory, entry.FileName);
+            string destination = Path.Combine(savesDirectory, entry.FileName);
             Directory.CreateDirectory(savesDirectory);
-
             File.Copy(source, destination, overwrite: true);
-
-            Console.WriteLine(
-                $"Сохранение восстановлено из: {source}");
         }
 
-        public static void DeleteSave(
-            string savesDirectory,
-            string indexPath,
-            List<SaveEntry> entries,
-            SaveEntry entry)
+        public static void DeleteSave(string savesDirectory, string indexPath,
+            List<SaveEntry> entries, SaveEntry entry)
         {
-            string path = Path.Combine(
-                savesDirectory, entry.FileName);
-
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-            else
-            {
-                Console.WriteLine($"Файл отсутствует: {path}");
-            }
-
+            string path = Path.Combine(savesDirectory, entry.FileName);
+            File.Delete(path);
             entries.Remove(entry);
-
             SaveIndex(indexPath, entries);
-
-            Console.WriteLine(
-                $"Сохранение {entry.Name} удалено.");
         }
     }
 }
