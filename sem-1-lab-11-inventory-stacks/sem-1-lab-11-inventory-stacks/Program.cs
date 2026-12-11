@@ -73,9 +73,8 @@ class Program
                 case 2:
                     {
                         Console.WriteLine(inventory.GetInfo());
-                        int stack1 = ReadNumber("Введите номер первой стопки:");
 
-                        Console.WriteLine(inventory.GetInfo());
+                        int stack1 = ReadNumber("Введите номер первой стопки:");
                         int stack2 = ReadNumber("Введите номер второй стопки:");
                         try
                         {
@@ -195,17 +194,14 @@ class Inventory
         {
             return false;
         }
-        else
-        {
-            ItemStack firstStack = _stacks[stack1];
-            ItemStack secondStack = _stacks[stack2];
-            ItemStack result = firstStack + secondStack;
+        ItemStack firstStack = _stacks[stack1];
+        ItemStack secondStack = _stacks[stack2];
+        ItemStack result = firstStack + secondStack;
 
-            _stacks[stack1] = result;
-            _stacks.RemoveAt(stack2);
+        _stacks[stack1] = result;
+        _stacks.RemoveAt(stack2);
 
-            return true;
-        }
+        return true;
     } //case2
     // проверка в FindStackForNumber() есть
     public void DivideStacks(int numberStack, int parts)
@@ -241,15 +237,22 @@ public class ItemStack
         Count = count;
     }
 
-    public static ItemStack operator + (ItemStack first, ItemStack second)
+    public static ItemStack operator +(ItemStack first, ItemStack second)
     {
         if (first.Item != second.Item)
         {
             throw new InvalidOperationException("Нельзя объединять разные предметы");
         }
-        return new ItemStack(first.Item, first.Count + second.Count);
-    }
 
+        long totalCount = (long)first.Count + second.Count;
+
+        if (totalCount > int.MaxValue)
+        {
+            throw new InvalidOperationException("Слишком большое количество предметов!");
+        }
+
+        return new ItemStack(first.Item, (int)totalCount);
+    }
     public static ItemStack operator - (ItemStack stack, int count)
     {
         if (count <= 0 || stack.Count <= count)
