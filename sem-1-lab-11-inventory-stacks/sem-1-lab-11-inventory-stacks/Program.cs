@@ -19,9 +19,7 @@ class Program
                 0 - Выход
                 """);
 
-            bool isValidCommand = int.TryParse(Console.ReadLine(), out int command);
-
-            if (!isValidCommand)
+            if (!int.TryParse(Console.ReadLine(), out int command))
             {
                 Console.WriteLine("Введите число");
                 continue;
@@ -55,17 +53,28 @@ class Program
 
     private static void LoadStacks(Inventory inventory)
     {
+        if (!File.Exists("stacks.txt"))
+        {
+            Console.WriteLine("Файл stacks.txt не найден");
+            return;
+        }
+
         string[] lines = File.ReadAllLines("stacks.txt");
 
         foreach (string line in lines)
         {
-            string[] parts = line.Split("|");
-            string item = parts[0];
-            int count = Convert.ToInt32(parts[1]);
+            string[] parts = line.Split('|');
+
+            if (parts.Length != 2 ||
+                !int.TryParse(parts[1], out int count))
+            {
+                Console.WriteLine($"Некорректная строка: {line}");
+                continue;
+            }
 
             try
             {
-                ItemStack stack = new ItemStack(item, count);
+                ItemStack stack = new ItemStack(parts[0], count);
                 inventory.AddStack(stack);
             }
             catch (ArgumentException ex)
@@ -78,7 +87,7 @@ class Program
     private static void CreateStack(Inventory inventory)
     {
         Console.WriteLine("Введите название предмета:");
-        string name = Console.ReadLine();
+        string? name = Console.ReadLine();
 
         while (string.IsNullOrWhiteSpace(name))
         {
@@ -90,13 +99,14 @@ class Program
 
         while (quantity <= 0)
         {
-            quantity = ReadNumber("Число должно быть положительным. Повторите ввод:");
+            quantity = ReadNumber(
+                "Число должно быть положительным. Повторите ввод:");
         }
 
         ItemStack stack = new ItemStack(name, quantity);
         inventory.AddStack(stack);
 
-        Console.WriteLine("Стопка создана");
+        Console.WriteLine("Предметы добавлены");
     }
 
     private static void MergeStacks(Inventory inventory)
@@ -108,7 +118,7 @@ class Program
 
         try
         {
-            bool result = inventory.MergeStacks(stack1 - 1, stack2 - 1);
+            bool result = inventory.MergeStacks(stack1, stack2);
 
             if (result)
             {
@@ -174,7 +184,7 @@ class Program
     {
         while (true)
         {
-            Console.Write(message);
+            Console.WriteLine(message);
 
             if (int.TryParse(Console.ReadLine(), out int number))
             {
@@ -194,7 +204,8 @@ class Inventory
     {
         if (stackNumber <= 0 || stackNumber > _stacks.Count)
         {
-            throw new InvalidOperationException("Такой стопки не существует");
+            throw new InvalidOperationException(
+                "Такой стопки не существует");
         }
 
         return _stacks[stackNumber - 1];
@@ -202,7 +213,7 @@ class Inventory
 
     public void AddStack(ItemStack stack)
     {
-        _stacks.Add(stack);
+        _stacks.AddRange(stack.SplitWithOverflow());
     }
 
     public string GetInfo()
@@ -219,20 +230,25 @@ class Inventory
 
     public bool MergeStacks(int stack1, int stack2)
     {
-        if (stack1 < 0 || stack1 >= _stacks.Count ||
-            stack2 < 0 || stack2 >= _stacks.Count ||
+        if (stack1 <= 0 || stack1 > _stacks.Count ||
+            stack2 <= 0 || stack2 > _stacks.Count ||
             stack1 == stack2)
         {
             return false;
         }
 
-        ItemStack firstStack = _stacks[stack1];
-        ItemStack secondStack = _stacks[stack2];
+        ItemStack firstStack = FindStackForNumber(stack1);
+        ItemStack secondStack = FindStackForNumber(stack2);
 
         ItemStack result = firstStack + secondStack;
 
-        _stacks[stack1] = result;
-        _stacks.RemoveAt(stack2);
+        List<ItemStack> newStacks = result.SplitWithOverflow();
+
+        _stacks.RemoveAt(Math.Max(stack1, stack2) - 1);
+        _stacks.RemoveAt(Math.Min(stack1, stack2) - 1);
+
+        _stacks.InsertRange(
+            Math.Min(stack1, stack2) - 1, newStacks);
 
         return true;
     }
@@ -244,7 +260,7 @@ class Inventory
         List<ItemStack> result = stack.Split(parts);
 
         _stacks.RemoveAt(numberStack - 1);
-        _stacks.AddRange(result);
+        _stacks.InsertRange(numberStack - 1, result);
     }
 }
 
@@ -252,35 +268,63 @@ public class ItemStack
 {
     public string Item { get; }
     public int Count { get; }
+    public int MaxCount { get; }
 
     public ItemStack(string item, int count)
     {
         if (string.IsNullOrWhiteSpace(item))
         {
-            throw new ArgumentException("Название не может быть пустым");
+            throw new ArgumentException(
+                "Название не может быть пустым");
         }
 
         if (count <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(count));
+            throw new ArgumentOutOfRangeException(
+                nameof(count),
+                "Количество должно быть положительным");
         }
 
         Item = item;
         Count = count;
+        MaxCount = GetMaxCount(item);
+    }
+
+    private static int GetMaxCount(string item)
+    {
+        switch (item.ToLowerInvariant())
+        {
+            case "камень":
+            case "stone":
+                return 999;
+
+            case "факел":
+            case "torch":
+                return 99;
+
+            case "железный слиток":
+            case "iron ingot":
+                return 999;
+
+            default:
+                return 999;
+        }
     }
 
     public static ItemStack operator +(ItemStack first, ItemStack second)
     {
         if (first.Item != second.Item)
         {
-            throw new InvalidOperationException("Нельзя объединять разные предметы");
+            throw new InvalidOperationException(
+                "Нельзя объединять разные предметы");
         }
 
         long totalCount = (long)first.Count + second.Count;
 
         if (totalCount > int.MaxValue)
         {
-            throw new InvalidOperationException("Слишком большое количество предметов!");
+            throw new InvalidOperationException(
+                "Слишком большое количество предметов!");
         }
 
         return new ItemStack(first.Item, (int)totalCount);
@@ -290,7 +334,8 @@ public class ItemStack
     {
         if (count <= 0 || stack.Count <= count)
         {
-            throw new InvalidOperationException("Нельзя уменьшить количество предметов");
+            throw new InvalidOperationException(
+                "Нельзя уменьшить количество предметов");
         }
 
         return new ItemStack(stack.Item, stack.Count - count);
@@ -308,7 +353,8 @@ public class ItemStack
             return false;
         }
 
-        return first.Item == second.Item && first.Count == second.Count;
+        return first.Item == second.Item &&
+               first.Count == second.Count;
     }
 
     public static bool operator !=(ItemStack? first, ItemStack? second)
@@ -335,7 +381,8 @@ public class ItemStack
     {
         if (parts <= 1 || parts > Count)
         {
-            throw new InvalidOperationException("Недопустимое количество частей");
+            throw new InvalidOperationException(
+                "Недопустимое количество частей");
         }
 
         int count = Count / parts;
@@ -348,6 +395,24 @@ public class ItemStack
         for (int i = 1; i < parts; i++)
         {
             result.Add(new ItemStack(Item, count));
+        }
+
+        return result;
+    }
+
+    public List<ItemStack> SplitWithOverflow()
+    {
+        List<ItemStack> result = new List<ItemStack>();
+
+        int remaining = Count;
+
+        while (remaining > 0)
+        {
+            int count = Math.Min(remaining, MaxCount);
+
+            result.Add(new ItemStack(Item, count));
+
+            remaining -= count;
         }
 
         return result;
