@@ -1,28 +1,20 @@
-﻿using System.ComponentModel.DataAnnotations;
-using System.Numerics;
+﻿
 using System.Diagnostics;
+
 class Program
 {
+    private const int SearchRepetitions = 10000;
+
     static void Main()
     {
-        ///
         Server server = new Server();
-        string[] lines = File.ReadAllLines("players.csv");
 
-        foreach (string line in lines)
+        if (!LoadPlayers(server))
         {
-            string[] parts = line.Split('|');
-            try
-            {
-                Player player = new Player(parts[0], Convert.ToInt32(parts[1]), Convert.ToInt32(parts[2]), Convert.ToBoolean(parts[3]));
-                server.AddPlayer(player);
-            }
-            catch (ArgumentOutOfRangeException)
-            {
-                Console.WriteLine("Некорректные характеристики игрока!");
-            }
+            return;
         }
-        while(true)
+
+        while (true)
         {
             Console.WriteLine(
                 """
@@ -35,195 +27,419 @@ class Program
                 7 - Исследование производительности
                 0 - Выход
                 """);
-            bool isValidCommand = int.TryParse(Console.ReadLine(), out int command);
-            if (isValidCommand == false)
+
+            if (!ReadInt("Выберите команду:", out int command))
             {
-                Console.WriteLine("Введите число!");
-                continue;
+                return;
             }
+
             switch (command)
             {
                 case 1:
+                    if (!ConnectPlayer(server))
                     {
-                        Console.WriteLine("Введите логин:");
-                        string login = Console.ReadLine();
-                        if (string.IsNullOrWhiteSpace(login))
-                        {
-                            Console.WriteLine("Логин не должен быть пустым");
-                            break;
-                        }
-                        if (server.FindPlayer(login))
-                        {
-                            Console.WriteLine("Вы онлайн");
-                        }
-                        else Console.WriteLine("Создан новый аккаунт. Вы успешно подключены");
-                        break;
-                    }
-                case 2:
-                    {
-                        Console.WriteLine("Введите логин:");
-                        string login = Console.ReadLine();
-                        if (server.DisablePlayer(login))
-                        {
-                            Console.WriteLine("Вы отключены");
-                        }
-                        else Console.WriteLine("Аккаунт не найден");
-                        break;
-                    }
-                case 3:
-                    foreach(Player player in server.Players)
-                    {
-                        Console.WriteLine(server.GetInfo(player));
+                        return;
                     }
                     break;
+
+                case 2:
+                    if (!DisconnectPlayer(server))
+                    {
+                        return;
+                    }
+                    break;
+
+                case 3:
+                    ShowPlayers(server);
+                    break;
+
                 case 4:
+                    if (!SearchPlayer(server))
                     {
-                        Console.WriteLine("Введите логин");
-                        string login = Console.ReadLine();
-                        if (server.IsPlayerContain(login, out string info))
-                        {
-                            Console.WriteLine("Игрок найден");
-                        }
-                        else Console.WriteLine("Игрок не найден");
-                        break; 
+                        return;
                     }
+                    break;
+
                 case 5:
+                    if (!ChangeCharacteristics(server))
                     {
-                        Console.WriteLine("Введите логин:");
-                        string login = Console.ReadLine();
-                        if (server.IsPlayerContain(login,out string info))
-                        {
-                            Console.WriteLine("1 - Изменить уровень\n" + "2 - Изменить здоровье\n");
-                            bool isValidChoice = int.TryParse(Console.ReadLine(), out int choice);
-                            if (isValidChoice)
-                            {
-                                switch (choice)
-                                {
-                                    case 1:
-                                        Console.Write("Введите новый уровень: ");
-                                        bool changelvl = int.TryParse(Console.ReadLine(), out int lvl);
-                                        if (changelvl)
-                                        {
-                                            if(server.ChangeLevel(login, lvl))
-                                            {
-                                                Console.WriteLine("Уровень изменен");
-                                            }
-                                            else Console.WriteLine("Введите положительное число!");
-                                        }
-                                        else Console.WriteLine("Введите число!");
-                                        break;
-                                    case 2:
-                                        Console.Write("Введите новое здоровье: ");
-                                        bool changehealth = int.TryParse(Console.ReadLine(), out int health);
-                                        if (changehealth)
-                                        {
-                                            if(server.ChangeHealth(login, health))
-                                            {
-                                                Console.WriteLine("Здоровье изменено");
-                                            }
-                                            else Console.WriteLine("Введите положительное число!");
-                                        }
-                                        else Console.WriteLine("Введите число!");
-                                        break;
-                                    default:
-                                        Console.WriteLine("Неизвестная команда!");
-                                        break;
-                                }
-                            }
-                            else Console.WriteLine("Введите число!");
-                        }
-                        else Console.WriteLine("Пользователь не найден");
-                        break;
+                        return;
                     }
+                    break;
+
                 case 6:
+                    if (!ShowPlayerInfo(server))
                     {
-                        Console.WriteLine("Введите логин");
-                        string login = Console.ReadLine();
-                        if (server.IsPlayerContain(login, out string info))
-                        {
-                            Console.WriteLine("Информация об игроке:");
-                            Console.WriteLine(info);
-                        }
-                        else Console.WriteLine("Игрок не найден");
-                        break;
+                        return;
                     }
+                    break;
+
                 case 7:
+                    if (!MeasurePerformance(server))
                     {
-                        Console.WriteLine("Введите логин:");
-                        string login = Console.ReadLine();
-                        //server.FindByList(login);
-                        //server.FindByDictionary(login);
-                        if (!server.FindByDictionary(login))
-                        {
-                            Console.WriteLine("Игрок не найден");
-                            break;
-                        }
-                        Stopwatch stopwatch = Stopwatch.StartNew();
-                        for (int i = 0; i < 10000; i++)
-                        {
-                            server.FindByList(login);
-                        }
-                        stopwatch.Stop();
-                        Console.WriteLine($"Время поиска через список: {stopwatch.Elapsed.TotalMilliseconds} мс");
-                        stopwatch.Restart(); //обнуляем
-                        for (int i = 0; i < 10000; i++)
-                        {
-                            server.FindByDictionary(login);
-                        }
-                        stopwatch.Stop();
-                        Console.WriteLine($"Время поиска через словарь: {stopwatch.Elapsed.TotalMilliseconds} мс"); break;
+                        return;
                     }
+                    break;
+
                 case 0:
                     return;
+
                 default:
                     Console.WriteLine("Неизвестная команда!");
                     break;
             }
         }
     }
-}
-public class Player
-{
-    private readonly string _login;
-    public string Login => _login;
-    // { get } можно читать
-    // { set } можно записать 
-    // { get; private set } читать и обр внутри класса
-    private int _level;
-    public int Level => _level;
-    public bool LevelChange(int level)
+
+    private static bool LoadPlayers(Server server)
     {
-        if (level < 1)
+        string[] lines;
+
+        try
+        {
+            lines = File.ReadAllLines("players.csv");
+        }
+        catch (IOException ex)
+        {
+            Console.WriteLine($"Ошибка чтения файла: {ex.Message}");
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Console.WriteLine("Нет доступа к файлу!");
+            return false;
+        }
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string[] playerFields = lines[i].Split('|');
+
+            if (playerFields.Length != 4)
+            {
+                Console.WriteLine(
+                    $"Строка {i + 1}: неверное количество полей!");
+                continue;
+            }
+
+            string login = playerFields[0];
+
+            if (string.IsNullOrWhiteSpace(login))
+            {
+                Console.WriteLine(
+                    $"Строка {i + 1}: пустой логин!");
+                continue;
+            }
+
+            if (!int.TryParse(playerFields[1], out int level) ||
+                level < 1)
+            {
+                Console.WriteLine(
+                    $"Строка {i + 1}: некорректный уровень!");
+                continue;
+            }
+
+            if (!int.TryParse(playerFields[2], out int health) ||
+                health < 0)
+            {
+                Console.WriteLine(
+                    $"Строка {i + 1}: некорректное здоровье!");
+                continue;
+            }
+
+            if (!bool.TryParse(playerFields[3], out bool isOnline))
+            {
+                Console.WriteLine(
+                    $"Строка {i + 1}: некорректный статус!");
+                continue;
+            }
+
+            if (server.FindByDictionary(login))
+            {
+                Console.WriteLine(
+                    $"Строка {i + 1}: повторяющийся логин!");
+                continue;
+            }
+
+            Player player = new Player(
+                login, level, health, isOnline);
+
+            server.AddPlayer(player);
+        }
+
+        return true;
+    }
+
+    private static bool ReadInt(string message, out int number)
+    {
+        while (true)
+        {
+            Console.WriteLine(message);
+            string? input = Console.ReadLine();
+
+            if (input is null)
+            {
+                number = 0;
+                return false;
+            }
+
+            if (int.TryParse(input, out number))
+            {
+                return true;
+            }
+
+            Console.WriteLine("Введите целое число!");
+        }
+    }
+
+    private static bool ReadLogin(out string login)
+    {
+        while (true)
+        {
+            Console.WriteLine("Введите логин:");
+            string? input = Console.ReadLine();
+
+            if (input is null)
+            {
+                login = "";
+                return false;
+            }
+
+            if (!string.IsNullOrWhiteSpace(input))
+            {
+                login = input;
+                return true;
+            }
+
+            Console.WriteLine("Логин не должен быть пустым!");
+        }
+    }
+
+    private static bool ConnectPlayer(Server server)
+    {
+        if (!ReadLogin(out string login))
         {
             return false;
         }
 
-        _level = level;
-        return true;
-    }
-    private int _health;
-    public int Health => _health;
-    public bool HealthChange(int health)
-    {
-        if (health < 0)
+        if (server.ConnectPlayer(login))
         {
-            return false;
-        }    
-        _health = health;
+            Console.WriteLine("Вы онлайн");
+        }
+        else
+        {
+            Console.WriteLine(
+                "Создан новый аккаунт. Вы успешно подключены");
+        }
+
         return true;
     }
 
+    private static bool DisconnectPlayer(Server server)
+    {
+        if (!ReadLogin(out string login))
+        {
+            return false;
+        }
+
+        if (server.DisconnectPlayer(login))
+        {
+            Console.WriteLine("Вы отключены");
+        }
+        else
+        {
+            Console.WriteLine("Аккаунт не найден");
+        }
+
+        return true;
+    }
+
+    private static void ShowPlayers(Server server)
+    {
+        foreach (Player player in server.Players)
+        {
+            Console.WriteLine(server.GetInfo(player));
+        }
+    }
+
+    private static bool SearchPlayer(Server server)
+    {
+        if (!ReadLogin(out string login))
+        {
+            return false;
+        }
+
+        if (server.FindByDictionary(login))
+        {
+            Console.WriteLine("Игрок найден");
+        }
+        else
+        {
+            Console.WriteLine("Игрок не найден");
+        }
+
+        return true;
+    }
+
+    private static bool ShowPlayerInfo(Server server)
+    {
+        if (!ReadLogin(out string login))
+        {
+            return false;
+        }
+
+        if (server.TryGetPlayerInfo(login, out string info))
+        {
+            Console.WriteLine("Информация об игроке:");
+            Console.WriteLine(info);
+        }
+        else
+        {
+            Console.WriteLine("Игрок не найден");
+        }
+
+        return true;
+    }
+
+    private static bool ChangeCharacteristics(Server server)
+    {
+        if (!ReadLogin(out string login))
+        {
+            return false;
+        }
+
+        if (!server.FindByDictionary(login))
+        {
+            Console.WriteLine("Игрок не найден");
+            return true;
+        }
+
+        Console.WriteLine(
+            """
+            1 - Изменить уровень
+            2 - Изменить здоровье
+            """);
+
+        if (!ReadInt("Выберите характеристику:", out int choice))
+        {
+            return false;
+        }
+
+        switch (choice)
+        {
+            case 1:
+                return ReadCharacteristic(
+                    server, login, true);
+
+            case 2:
+                return ReadCharacteristic(
+                    server, login, false);
+
+            default:
+                Console.WriteLine("Неизвестная команда!");
+                return true;
+        }
+    }
+
+    private static bool ReadCharacteristic(
+        Server server, string login, bool isLevel)
+    {
+        string message = isLevel
+            ? "Введите новый уровень:"
+            : "Введите новое здоровье:";
+
+        while (ReadInt(message, out int value))
+        {
+            bool isChanged = isLevel
+                ? server.ChangeLevel(login, value)
+                : server.ChangeHealth(login, value);
+
+            if (isChanged)
+            {
+                Console.WriteLine(isLevel
+                    ? "Уровень изменён"
+                    : "Здоровье изменено");
+
+                return true;
+            }
+
+            Console.WriteLine(isLevel
+                ? "Уровень должен быть не меньше 1!"
+                : "Здоровье должно быть не меньше 0!");
+        }
+
+        return false;
+    }
+
+    private static bool MeasurePerformance(Server server)
+    {
+        if (!ReadLogin(out string login))
+        {
+            return false;
+        }
+
+        if (!server.FindByDictionary(login))
+        {
+            Console.WriteLine("Игрок не найден");
+            return true;
+        }
+
+        // Прогрев обоих методов перед измерением.
+        server.FindByList(login);
+        server.FindByDictionary(login);
+
+        Stopwatch stopwatch = Stopwatch.StartNew();
+
+        for (int i = 0; i < SearchRepetitions; i++)
+        {
+            server.FindByList(login);
+        }
+
+        stopwatch.Stop();
+        double listTime = stopwatch.Elapsed.TotalMilliseconds;
+
+        stopwatch.Restart();
+
+        for (int i = 0; i < SearchRepetitions; i++)
+        {
+            server.FindByDictionary(login);
+        }
+
+        stopwatch.Stop();
+        double dictionaryTime = stopwatch.Elapsed.TotalMilliseconds;
+
+        Console.WriteLine(
+            $"Количество повторов: {SearchRepetitions}");
+
+        Console.WriteLine(
+            $"Время поиска через список: {listTime:F4} мс");
+
+        Console.WriteLine(
+            $"Время поиска через словарь: {dictionaryTime:F4} мс");
+
+        return true;
+    }
+}
+
+public class Player
+{
+    private readonly string _login;
+    public string Login => _login;
+
+    private int _level;
+    public int Level => _level;
+
+    private int _health;
+    public int Health => _health;
+
     private bool _isOnline;
     public bool IsOnline => _isOnline;
-    public void SetOnline(bool isOnline)
-    {
-        _isOnline = isOnline;
-    }
+
     public Player(string login, int level, int health, bool isOnline)
     {
         if (string.IsNullOrWhiteSpace(login))
         {
-            throw new ArgumentException("Логин не должен быть пустым!");
+            throw new ArgumentException(
+                "Логин не должен быть пустым!");
         }
 
         if (level < 1)
@@ -241,90 +457,137 @@ public class Player
         _health = health;
         _isOnline = isOnline;
     }
+
+    public bool ChangeLevel(int level)
+    {
+        if (level < 1)
+        {
+            return false;
+        }
+
+        _level = level;
+        return true;
+    }
+
+    public bool ChangeHealth(int health)
+    {
+        if (health < 0)
+        {
+            return false;
+        }
+
+        _health = health;
+        return true;
+    }
+
+    public void SetOnline(bool isOnline)
+    {
+        _isOnline = isOnline;
+    }
+
+    public bool LevelChange(int level)
+    {
+        return ChangeLevel(level);
+    }
+
+    public bool HealthChange(int health)
+    {
+        return ChangeHealth(health);
+    }
 }
+
 public class Server
 {
     private readonly List<Player> _players = new List<Player>();
 
-    public IReadOnlyList<Player> Players => _players.AsReadOnly();
-    // IReadOnlyList интерфейс, который предоставляет возможность читать элементы списка, но не позволяет добавлять или удалять их через него.
-    // AsReadOnly() создаёт доступную только для чтения оболочку над списком.
-    private Dictionary<string, Player> _playersByLogin = new Dictionary<string, Player>();
-    public string GetInfo(Player player) 
+    private readonly Dictionary<string, Player> _playersByLogin =
+        new Dictionary<string, Player>();
+
+    public IReadOnlyList<Player> Players { get; }
+
+    public Server()
     {
-        return ($"Логин: {player.Login}\n" +
-            $"Уровень: {player.Level}\n" +
-            $"Здоровье: {player.Health}\n" +
-            $"Онлайн: {player.IsOnline}\n");
-    } //case3
-    public bool FindPlayer(string login)
+        Players = _players.AsReadOnly();
+    }
+
+    public string GetInfo(Player player)
     {
-        if (_playersByLogin.ContainsKey(login))
-        // проверяет есть ли login в _playersByLogin - true/false
+        return $"Логин: {player.Login}\n" +
+               $"Уровень: {player.Level}\n" +
+               $"Здоровье: {player.Health}\n" +
+               $"Онлайн: {player.IsOnline}\n";
+    }
+
+    public bool ConnectPlayer(string login)
+    {
+        if (string.IsNullOrWhiteSpace(login))
         {
-            Player player = _playersByLogin[login];
+            throw new ArgumentException(
+                "Логин не должен быть пустым!");
+        }
+
+        if (_playersByLogin.TryGetValue(login, out Player? player))
+        {
             player.SetOnline(true);
             return true;
         }
-        else
-        {
-            Player player=new Player(login, 1, 100, true);
-            AddPlayer(player);
-            return false;
-        }
-    } //case1
-    public bool DisablePlayer(string login)
+
+        Player newPlayer = new Player(login, 1, 100, true);
+        AddPlayer(newPlayer);
+
+        return false;
+    }
+
+    public bool DisconnectPlayer(string login)
     {
-        if (_playersByLogin.ContainsKey(login))
-        {
-            Player player = _playersByLogin[login];
-            player.SetOnline(false);
-            return true;
-        }
-        else
+        if (string.IsNullOrWhiteSpace(login) ||
+            !_playersByLogin.TryGetValue(login, out Player? player))
         {
             return false;
         }
-    } //case2
+
+        player.SetOnline(false);
+        return true;
+    }
+
     public void AddPlayer(Player player)
     {
-        if (string.IsNullOrWhiteSpace(player.Login))
-        {
-            return;
-        }
-        if (!_playersByLogin.ContainsKey(player.Login))
-        {
+        ArgumentNullException.ThrowIfNull(player);
 
+        if (_playersByLogin.TryAdd(player.Login, player))
+        {
             _players.Add(player);
-            _playersByLogin.Add(player.Login, player);
         }
-
     }
-    public bool IsPlayerContain(string login, out string info)
+
+    public bool TryGetPlayerInfo(string login, out string info)
     {
-        if (_playersByLogin.ContainsKey(login))
+        if (!string.IsNullOrWhiteSpace(login) &&
+            _playersByLogin.TryGetValue(login, out Player? player))
         {
-            Player player = _playersByLogin[login];
             info = GetInfo(player);
             return true;
         }
-        else
-        {
-            info = "";
-            return false;
-        }
-    } //case4
+
+        info = "";
+        return false;
+    }
+
     public bool ChangeLevel(string login, int level)
     {
-        Player player = _playersByLogin[login];
-        return player.LevelChange(level);
-    } //case5
+        return !string.IsNullOrWhiteSpace(login) &&
+               _playersByLogin.TryGetValue(login, out Player? player) &&
+               player.ChangeLevel(level);
+    }
+
     public bool ChangeHealth(string login, int health)
     {
-        Player player = _playersByLogin[login];
-        return (player.HealthChange(health));
-    } //case5
-    public bool FindByList(string login) 
+        return !string.IsNullOrWhiteSpace(login) &&
+               _playersByLogin.TryGetValue(login, out Player? player) &&
+               player.ChangeHealth(health);
+    }
+
+    public bool FindByList(string login)
     {
         foreach (Player player in _players)
         {
@@ -333,12 +596,32 @@ public class Server
                 return true;
             }
         }
+
         return false;
-    } //case7
-    public bool FindByDictionary(string login) 
+    }
+
+    public bool FindByDictionary(string login)
     {
-        return (_playersByLogin.ContainsKey(login));
-    } //case7
+        return login is not null &&
+               _playersByLogin.ContainsKey(login);
+    }
+
+    public bool FindPlayer(string login)
+    {
+        return ConnectPlayer(login);
+    }
+
+    public bool DisablePlayer(string login)
+    {
+        return DisconnectPlayer(login);
+    }
+
+    public bool IsPlayerContain(string login, out string info)
+    {
+        return TryGetPlayerInfo(login, out info);
+    }
+}
+
 }
 
 // NorthernFox:
