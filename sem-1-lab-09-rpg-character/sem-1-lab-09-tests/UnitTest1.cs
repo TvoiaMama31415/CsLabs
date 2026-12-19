@@ -1,602 +1,288 @@
-﻿using System.Text;
+﻿
+using System;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
 
-class Program
+public class CharacterTests
 {
-    static void Main()
+    // Тест преподавателя
+    [Test]
+    public void TakeDamage_DoesNotMakeHealthNegative()
     {
-        Player player;
+        var character = new Character("Mage", 100);
+
+        character.TakeDamage(150);
+
+        Assert.That(character.Health, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void Constructor_SetsInitialValues()
+    {
+        var character = new Character("Aria", 100);
+
+        Assert.That(character.Name, Is.EqualTo("Aria"));
+        Assert.That(character.Health, Is.EqualTo(100));
+        Assert.That(character.MaxHealth, Is.EqualTo(100));
+        Assert.That(character.Level, Is.EqualTo(1));
+    }
+
+    [TestCase("")]
+    [TestCase(" ")]
+    public void Constructor_RejectsEmptyName(string name)
+    {
+        Assert.Throws<ArgumentException>(
+            () => new Character(name, 100));
+    }
+
+    [TestCase(0)]
+    [TestCase(-100)]
+    public void Constructor_RejectsInvalidMaxHealth(int health)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new Character("Aria", health));
+    }
+
+    [Test]
+    public void Constructor_RejectsInvalidInitialStats()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new Character("Aria", "Mage", 100, 0, 0, 10, 5, 5));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new Character("Aria", "Mage", 100, 1, -1, 10, 5, 5));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new Character("Aria", "Mage", 100, 1, 0, -1, 5, 5));
+    }
+
+    [Test]
+    public void TakeDamage_DecreasesHealth()
+    {
+        var character = new Character("Aria", 100);
+
+        character.TakeDamage(30);
+
+        Assert.That(character.Health, Is.EqualTo(70));
+    }
+
+    [Test]
+    public void Heal_DoesNotExceedMaxHealth()
+    {
+        var character = new Character("Aria", 100);
+
+        character.TakeDamage(30);
+        character.Heal(int.MaxValue);
+
+        Assert.That(character.Health, Is.EqualTo(100));
+    }
+
+    [Test]
+    public void Heal_IncreasesHealth()
+    {
+        var character = new Character("Aria", 100);
+
+        character.TakeDamage(40);
+        character.Heal(15);
+
+        Assert.That(character.Health, Is.EqualTo(75));
+    }
+
+    [Test]
+    public void NegativeAmounts_AreRejected()
+    {
+        var character = new Character("Aria", 100);
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => character.TakeDamage(-10));
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => character.Heal(-10));
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => character.GainExperience(-10));
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => character.GainGold(-10));
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => character.SpendGold(-10));
+
+        Assert.That(character.Health, Is.EqualTo(100));
+        Assert.That(character.Gold, Is.EqualTo(0));
+        Assert.That(character.Experience, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void GainExperience_AddsExperience()
+    {
+        var character = new Character("Aria", 100);
+
+        character.GainExperience(40);
+        character.GainExperience(20);
+
+        Assert.That(character.Experience, Is.EqualTo(60));
+    }
+
+    [Test]
+    public void GainAndSpendGold_ChangeBalance()
+    {
+        var character = new Character("Aria", 100);
+
+        character.GainGold(100);
+        character.SpendGold(35);
+
+        Assert.That(character.Gold, Is.EqualTo(65));
+    }
+
+    [Test]
+    public void SpendGold_RejectsInsufficientBalance()
+    {
+        var character = new Character("Aria", 100);
+
+        character.GainGold(20);
+
+        Assert.Throws<InvalidOperationException>(
+            () => character.SpendGold(30));
+
+        Assert.That(character.Gold, Is.EqualTo(20));
+    }
+
+    [Test]
+    public void LevelUp_IncreasesLevel()
+    {
+        var character = new Character("Aria", 100);
+
+        character.LevelUp();
+        character.LevelUp();
+
+        Assert.That(character.Level, Is.EqualTo(3));
+        Assert.That(character.MaxHealth, Is.EqualTo(100));
+    }
+
+    [Test]
+    public void Overflow_DoesNotCorruptState()
+    {
+        var character = new Character("Aria", 100);
+
+        character.GainGold(int.MaxValue);
+        character.GainExperience(int.MaxValue);
+
+        Assert.Throws<OverflowException>(
+            () => character.GainGold(1));
+
+        Assert.Throws<OverflowException>(
+            () => character.GainExperience(1));
+
+        Assert.That(character.Gold, Is.EqualTo(int.MaxValue));
+
+        Assert.That(character.Experience,
+            Is.EqualTo(int.MaxValue));
+    }
+
+    [Test]
+    public void Load_ReadsCharacterFile()
+    {
+        var character = Character.Load("character.txt");
+
+        Assert.That(character.Name, Is.EqualTo("Aria"));
+        Assert.That(character.CharacterClass, Is.EqualTo("Mage"));
+        Assert.That(character.MaxHealth, Is.EqualTo(100));
+        Assert.That(character.Level, Is.EqualTo(1));
+        Assert.That(character.Experience, Is.EqualTo(0));
+        Assert.That(character.Gold, Is.EqualTo(50));
+        Assert.That(character.Strength, Is.EqualTo(12));
+        Assert.That(character.Defense, Is.EqualTo(5));
+    }
+
+    [TestCase("Aria|Mage|100")]
+    [TestCase("Aria|Mage|abc|1|0|50|12|5")]
+    public void Load_RejectsMalformedFile(string content)
+    {
+        string path = Path.GetTempFileName();
 
         try
         {
-            player = LoadPlayer();
+            File.WriteAllText(path, content);
+
+            Assert.Throws<FormatException>(
+                () => Character.Load(path));
         }
-        catch (Exception ex) when (ex is IOException ||
-                                   ex is ArgumentException ||
-                                   ex is UnauthorizedAccessException)
+        finally
         {
-            Console.WriteLine(ex.Message);
-            return;
-        }
-
-        while (true)
-        {
-            Console.WriteLine(
-                "1 - Показать информацию о персонаже\n" +
-                "2 - Получить урон\n" +
-                "3 - Восстановить здоровье\n" +
-                "4 - Получить опыт\n" +
-                "5 - Получить золото\n" +
-                "6 - Потратить золото\n" +
-                "7 - Повысить уровень\n" +
-                "8 - Добавить предмет\n" +
-                "9 - Удалить предмет\n" +
-                "10 - Показать инвентарь\n" +
-                "0 - Выход");
-
-            if (!ReadInt("Выберите команду:", out int command))
-            {
-                return;
-            }
-
-            switch (command)
-            {
-                case 1:
-                    Console.WriteLine(player.GetInfo());
-                    break;
-
-                case 2:
-                    if (!TakeDamage(player))
-                    {
-                        return;
-                    }
-                    break;
-
-                case 3:
-                    if (!RestoreHealth(player))
-                    {
-                        return;
-                    }
-                    break;
-
-                case 4:
-                    if (!GainExperience(player))
-                    {
-                        return;
-                    }
-                    break;
-
-                case 5:
-                    if (!GainGold(player))
-                    {
-                        return;
-                    }
-                    break;
-
-                case 6:
-                    if (!SpendGold(player))
-                    {
-                        return;
-                    }
-                    break;
-
-                case 7:
-                    if (!GainLevel(player))
-                    {
-                        return;
-                    }
-                    break;
-
-                case 8:
-                case 9:
-                    if (!ChangeInventory(player, command == 8))
-                    {
-                        return;
-                    }
-                    break;
-
-                case 10:
-                    Console.WriteLine(player.GetInventoryInfo());
-                    break;
-
-                case 0:
-                    return;
-
-                default:
-                    Console.WriteLine("Неизвестная команда!");
-                    break;
-            }
+            File.Delete(path);
         }
     }
 
-    private static bool ChangeInventory(Player player, bool add)
+    // Юнит-тесты дополнительного задания
+
+    [Test]
+    public void AddItem_AddsItemToInventory()
     {
-        Console.WriteLine("Введите название предмета:");
-        string? item = Console.ReadLine();
+        var character = new Character("Aria", 100);
 
-        if (item is null || !ReadInt("Введите количество:", out int count))
-        {
-            return false;
-        }
+        character.AddItem("Sword");
 
-        try
-        {
-            if (add)
-            {
-                player.AddItem(item, count);
-                Console.WriteLine("Предмет добавлен!");
-            }
-            else
-            {
-                player.RemoveItem(item, count);
-                Console.WriteLine("Предмет удалён!");
-            }
-        }
-        catch (InvalidOperationException ex)
-        {
-            Console.WriteLine(ex.Message);
-        }
-
-        return true;
+        Assert.That(character.Inventory,
+            Does.Contain("Sword"));
     }
 
-    private static Player LoadPlayer()
+    [Test]
+    public void AddItem_RejectsDuplicate()
     {
-        string fileContent = File.ReadAllText("character.txt");
-        string[] characterFields = fileContent.Split('|');
+        var character = new Character("Aria", 100);
 
-        if (characterFields.Length != 8)
-        {
-            throw new ArgumentException(
-                "Файл персонажа должен содержать 8 полей!");
-        }
+        character.AddItem("Sword");
 
-        string name = characterFields[0];
-        string characterClass = characterFields[1];
+        Assert.Throws<InvalidOperationException>(
+            () => character.AddItem("Sword"));
 
-        int maxHealth = ParseIntField(
-            characterFields[2], "Максимальное здоровье");
-
-        int level = ParseIntField(
-            characterFields[3], "Уровень");
-
-        int experience = ParseIntField(
-            characterFields[4], "Опыт");
-
-        if (!long.TryParse(characterFields[5], out long gold))
-        {
-            throw new ArgumentException(
-                "Некорректное значение поля «Золото»!");
-        }
-
-        int strength = ParseIntField(
-            characterFields[6], "Сила");
-
-        int defense = ParseIntField(
-            characterFields[7], "Защита");
-
-        return new Player(
-            name, characterClass, maxHealth, level,
-            experience, gold, strength, defense);
+        Assert.That(character.Inventory.Count, Is.EqualTo(1));
     }
 
-    private static int ParseIntField(string value, string fieldName)
+    [TestCase("")]
+    [TestCase(" ")]
+    public void AddItem_RejectsEmptyName(string item)
     {
-        if (!int.TryParse(value, out int number))
-        {
-            throw new ArgumentException(
-                $"Некорректное значение поля «{fieldName}»!");
-        }
+        var character = new Character("Aria", 100);
 
-        return number;
+        Assert.Throws<InvalidOperationException>(
+            () => character.AddItem(item));
+
+        Assert.That(character.Inventory, Is.Empty);
     }
 
-    private static bool TakeDamage(Player player)
+    [Test]
+    public void RemoveItem_RemovesExistingItem()
     {
-        if (!ReadInt("Сколько урона было получено?", out int damage))
-        {
-            return false;
-        }
+        var character = new Character("Aria", 100);
 
-        if (player.TakeDamage(damage))
-        {
-            Console.WriteLine("Урон получен");
-            Console.WriteLine($"Здоровье равно: {player.Health}");
-        }
-        else
-        {
-            Console.WriteLine("Число не должно быть отрицательным!");
-        }
+        character.AddItem("Sword");
+        character.RemoveItem("Sword");
 
-        return true;
+        Assert.That(character.Inventory, Is.Empty);
     }
 
-    private static bool RestoreHealth(Player player)
+    [Test]
+    public void RemoveItem_RejectsMissingItem()
     {
-        if (!ReadInt(
-            "Сколько здоровья нужно восстановить?", out int health))
-        {
-            return false;
-        }
+        var character = new Character("Aria", 100);
 
-        if (player.RestoreHealth(health))
-        {
-            Console.WriteLine("Здоровье восстановлено");
-            Console.WriteLine($"Здоровье равно: {player.Health}");
-        }
-        else
-        {
-            Console.WriteLine(
-                "Число не должно быть отрицательным или больше максимально допустимого значения!");
-        }
-
-        return true;
+        Assert.Throws<InvalidOperationException>(
+            () => character.RemoveItem("Sword"));
     }
 
-    private static bool GainExperience(Player player)
+    [Test]
+    public void Inventory_CannotBeChangedDirectly()
     {
-        if (!ReadInt(
-            "Сколько опыта было получено?", out int experience))
-        {
-            return false;
-        }
+        var character = new Character("Aria", 100);
 
-        if (player.GainExperience(experience))
-        {
-            Console.WriteLine("Опыт получен!");
-            Console.WriteLine($"Количество опыта: {player.Experience}");
-        }
-        else
-        {
-            Console.WriteLine(
-                "Число не должно быть отрицательным или больше максимально допустимого значения!");
-        }
+        var inventory = (IList<string>)character.Inventory;
 
-        return true;
-    }
+        Assert.Throws<NotSupportedException>(
+            () => inventory.Add("Sword"));
 
-    private static bool GainGold(Player player)
-    {
-        if (!ReadLong("Сколько золота было получено?", out long gold))
-        {
-            return false;
-        }
-
-        if (player.GainGold(gold))
-        {
-            Console.WriteLine("Золото получено");
-            Console.WriteLine($"На данный момент золота: {player.Gold}");
-        }
-        else
-        {
-            Console.WriteLine(
-                "Число не должно быть отрицательным или больше максимально допустимого значения!");
-        }
-
-        return true;
-    }
-
-    private static bool SpendGold(Player player)
-    {
-        if (!ReadLong("Сколько золота было потрачено?", out long gold))
-        {
-            return false;
-        }
-
-        if (player.SpendGold(gold))
-        {
-            Console.WriteLine("Золото потрачено");
-            Console.WriteLine($"На данный момент золота: {player.Gold}");
-        }
-        else if (gold < 0)
-        {
-            Console.WriteLine("Число не должно быть отрицательным!");
-        }
-        else
-        {
-            Console.WriteLine("У вас недостаточно золота!");
-        }
-
-        return true;
-    }
-
-    private static bool GainLevel(Player player)
-    {
-        if (!ReadInt("Насколько был повышен уровень?", out int level))
-        {
-            return false;
-        }
-
-        if (player.GainLevel(level))
-        {
-            Console.WriteLine("Уровень повышен");
-            Console.WriteLine($"Уровень равен: {player.Level}");
-        }
-        else
-        {
-            Console.WriteLine(
-                "Число не должно быть отрицательным или больше максимально допустимого значения!");
-        }
-
-        return true;
-    }
-
-    private static bool ReadInt(string message, out int number)
-    {
-        while (true)
-        {
-            Console.WriteLine(message);
-            string? input = Console.ReadLine();
-
-            if (input is null)
-            {
-                number = 0;
-                return false;
-            }
-
-            if (int.TryParse(input, out number))
-            {
-                return true;
-            }
-
-            Console.WriteLine("Введите целое число!");
-        }
-    }
-
-    private static bool ReadLong(string message, out long number)
-    {
-        while (true)
-        {
-            Console.WriteLine(message);
-            string? input = Console.ReadLine();
-
-            if (input is null)
-            {
-                number = 0;
-                return false;
-            }
-
-            if (long.TryParse(input, out number))
-            {
-                return true;
-            }
-
-            Console.WriteLine("Введите целое число!");
-        }
-    }
-}
-
-public class Player
-{
-    private readonly Dictionary<string, int> _inventory =
-        new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-
-    private readonly string _name;
-    private readonly string _class;
-
-    private int _health;
-    public int Health => _health;
-
-    private readonly int _maxHealth;
-    public int MaxHealth => _maxHealth;
-
-    private int _level;
-    public int Level => _level;
-
-    private int _experience;
-    public int Experience => _experience;
-
-    private long _gold;
-    public long Gold => _gold;
-
-    private readonly int _strength;
-    private readonly int _defense;
-
-    public Player(
-        string name, string characterClass,
-        int maxHealth, int level, int experience,
-        long gold, int strength, int defense)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            throw new ArgumentException("Имя не может быть пустым!");
-        }
-
-        if (string.IsNullOrWhiteSpace(characterClass))
-        {
-            throw new ArgumentException("Класс не может быть пустым!");
-        }
-
-        if (maxHealth <= 0)
-        {
-            throw new ArgumentException(
-                "Здоровье должно быть положительным!");
-        }
-
-        if (experience < 0)
-        {
-            throw new ArgumentException(
-                "Количество опыта не должно быть отрицательным!");
-        }
-
-        if (gold < 0)
-        {
-            throw new ArgumentException(
-                "Количество золота не должно быть отрицательным!");
-        }
-
-        if (level < 0)
-        {
-            throw new ArgumentException(
-                "Уровень не должен быть отрицательным!");
-        }
-
-        if (strength < 0)
-        {
-            throw new ArgumentException(
-                "Сила не должна быть отрицательной!");
-        }
-
-        if (defense < 0)
-        {
-            throw new ArgumentException(
-                "Защита не должна быть отрицательной!");
-        }
-
-        _name = name;
-        _class = characterClass;
-        _maxHealth = maxHealth;
-        _health = maxHealth;
-        _level = level;
-        _experience = experience;
-        _gold = gold;
-        _strength = strength;
-        _defense = defense;
-    }
-
-    public void AddItem(string item, int count = 1)
-    {
-        ValidateItem(item, count);
-        item = item.Trim();
-        _inventory.TryGetValue(item, out int currentCount);
-
-        if (count > int.MaxValue - currentCount)
-        {
-            throw new InvalidOperationException("Слишком много предметов!");
-        }
-
-        _inventory[item] = currentCount + count;
-    }
-
-    public void RemoveItem(string item, int count = 1)
-    {
-        ValidateItem(item, count);
-        item = item.Trim();
-
-        if (!_inventory.TryGetValue(item, out int currentCount) ||
-            count > currentCount)
-        {
-            throw new InvalidOperationException("Недостаточно предметов!");
-        }
-
-        if (count == currentCount)
-        {
-            _inventory.Remove(item);
-        }
-        else
-        {
-            _inventory[item] = currentCount - count;
-        }
-    }
-
-    private static void ValidateItem(string item, int count)
-    {
-        if (string.IsNullOrWhiteSpace(item) || count <= 0)
-        {
-            throw new InvalidOperationException(
-                "Название должно быть непустым, а количество положительным!");
-        }
-    }
-
-    public string GetInventoryInfo()
-    {
-        if (_inventory.Count == 0)
-        {
-            return "Инвентарь пуст";
-        }
-
-        StringBuilder result = new StringBuilder();
-
-        foreach (var item in _inventory)
-        {
-            result.AppendLine($"{item.Key} x{item.Value}");
-        }
-
-        return result.ToString();
-    }
-
-    public string GetInfo()
-    {
-        return $"Имя: {_name}\n" +
-               $"Класс: {_class}\n" +
-               $"Здоровье: {_health}\n" +
-               $"Максимальное здоровье: {MaxHealth}\n" +
-               $"Уровень: {_level}\n" +
-               $"Опыт: {_experience}\n" +
-               $"Золото: {_gold}\n" +
-               $"Сила: {_strength}\n" +
-               $"Защита: {_defense}";
-    }
-
-    public bool TakeDamage(int damage)
-    {
-        if (damage < 0)
-        {
-            return false;
-        }
-
-        _health = Math.Max(0, _health - damage);
-
-        return true;
-    }
-
-    public bool RestoreHealth(int restore)
-    {
-        if (restore < 0 || restore > int.MaxValue - _health)
-        {
-            return false;
-        }
-
-        _health = Math.Min(MaxHealth, _health + restore);
-
-        return true;
-    }
-
-    public bool GainExperience(int experience)
-    {
-        if (experience < 0 ||
-            experience > int.MaxValue - _experience)
-        {
-            return false;
-        }
-
-        _experience += experience;
-
-        return true;
-    }
-
-    public bool GainLevel(int level)
-    {
-        if (level < 0 || level > int.MaxValue - _level)
-        {
-            return false;
-        }
-
-        _level += level;
-
-        return true;
-    }
-
-    public bool GainGold(long gold)
-    {
-        if (gold < 0 || gold > long.MaxValue - _gold)
-        {
-            return false;
-        }
-
-        _gold += gold;
-
-        return true;
-    }
-
-    public bool SpendGold(long gold)
-    {
-        if (gold < 0 || gold > _gold)
-        {
-            return false;
-        }
-
-        _gold -= gold;
-
-        return true;
+        Assert.That(character.Inventory, Is.Empty);
     }
 }
