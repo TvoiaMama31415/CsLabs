@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="sem-1-lab-08-map-editor/map.txt" />
+  </Folder>
+  <Project Path="sem-1-lab-08-map-editor/sem-1-lab-08-map-editor.csproj" />
+  <Project Path="sem-1-lab-08-tests/sem-1-lab-08-tests.csproj" Id="8841bb72-cdb5-46b2-8e52-80dcc58bd9b4" />
+</Solution>

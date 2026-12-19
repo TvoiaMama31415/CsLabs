@@ -1,195 +1,234 @@
-﻿using System;
+﻿
+using System;
+using System.IO;
 using NUnit.Framework;
 
 public class MapTests
 {
+    // Тест преподавателя
     [Test]
-    public void Constructor_CreatesCorrectSize()
+    public void Restore_ReturnsSavedPlayerPosition()
     {
-        Map map = new Map(5, 3);
+        var map = Map.Load("map.txt");
+        var snapshot = map.CreateSnapshot();
 
-        Assert.That(map.GetWidth(), Is.EqualTo(5));
-        Assert.That(map.GetHeight(), Is.EqualTo(3));
-    }
+        map.MovePlayer(new Position(2, 2));
+        map.Restore(snapshot);
 
-    [Test]
-    public void Constructor_CreatesEmptyMap()
-    {
-        Map map = new Map(5, 3);
-
-        Assert.That(map.ShowMap(),
-            Is.EqualTo("P....\n.....\n.....\n"));
-    }
-
-    [TestCase(0, 5)]
-    [TestCase(5, 0)]
-    [TestCase(-1, 5)]
-    [TestCase(5, -1)]
-    public void Constructor_RejectsInvalidSize(int width, int height)
-    {
-        Assert.Throws<ArgumentException>(() =>
-        {
-            new Map(width, height);
-        });
-    }
-
-    [TestCase(1, '.')]
-    [TestCase(2, '#')]
-    [TestCase(3, 'W')]
-    [TestCase(4, '^')]
-    public void ChangeCell_ChangesType(int type, char expected)
-    {
-        Map map = new Map(5, 3);
-
-        map.ChangeCell(2, 1, 4);
-        map.ChangeCell(2, 1, 2);
-        map.ChangeCell(2, 1, type);
-
-        string[] rows = map.ShowMap().Split('\n');
-
-        Assert.That(rows[1][2], Is.EqualTo(expected));
+        Assert.That(map.Player.Position,
+            Is.EqualTo(snapshot.PlayerPosition));
     }
 
     [Test]
-    public void PlayerCell_MovesPlayer()
+    public void NewMap_HasCorrectDimensions()
     {
-        Map map = new Map(5, 3);
+        var map = new Map(3, 2);
 
-        map.PlayerCell(2, 1);
+        Assert.That(map.Width, Is.EqualTo(3));
+        Assert.That(map.Height, Is.EqualTo(2));
 
-        Assert.That(map.ShowMap(),
-            Is.EqualTo(".....\n..P..\n.....\n"));
+        Assert.That(map.GetCell(new Position(2, 1)).Type,
+            Is.EqualTo(CellType.Ground));
     }
 
     [Test]
-    public void PlayerCell_PreservesCellType()
+    public void SetCell_ChangesCorrectCell()
     {
-        Map map = new Map(5, 3);
+        var map = new Map(3, 2);
 
-        map.ChangeCell(2, 1, 3);
-        map.PlayerCell(2, 1);
-        map.PlayerCell(4, 2);
+        map.SetCell(new Position(2, 1), CellType.Water);
 
-        string[] rows = map.ShowMap().Split('\n');
+        Assert.That(map.GetCell(new Position(2, 1)).Type,
+            Is.EqualTo(CellType.Water));
 
-        Assert.That(rows[1][2], Is.EqualTo('W'));
-        Assert.That(rows[2][4], Is.EqualTo('P'));
+        Assert.That(map.GetCell(new Position(1, 0)).Type,
+            Is.EqualTo(CellType.Ground));
+    }
+
+    [Test]
+    public void MovePlayer_ChangesPosition()
+    {
+        var map = new Map(5, 5);
+
+        map.PlacePlayer(new Position(0, 0));
+        map.MovePlayer(new Position(3, 2));
+
+        Assert.That(map.Player.Position,
+            Is.EqualTo(new Position(3, 2)));
+
+        Assert.That(map.HasPlayer, Is.True);
+    }
+
+    [Test]
+    public void Player_DoesNotChangeTerrain()
+    {
+        var map = new Map(3, 2);
+        var p = new Position(1, 0);
+
+        map.SetCell(p, CellType.Water);
+        map.PlacePlayer(p);
+        map.MovePlayer(new Position(2, 0));
+
+        Assert.That(map.GetCell(p).Type,
+            Is.EqualTo(CellType.Water));
+    }
+
+    [Test]
+    public void Restore_ReturnsSavedCells()
+    {
+        var map = new Map(3, 2);
+        var p = new Position(1, 1);
+
+        map.SetCell(p, CellType.Wall);
+
+        var snapshot = map.CreateSnapshot();
+
+        map.SetCell(p, CellType.Lava);
+        map.Restore(snapshot);
+
+        Assert.That(map.GetCell(p).Type,
+            Is.EqualTo(CellType.Wall));
+    }
+
+    [Test]
+    public void Snapshot_CanBeRestoredMoreThanOnce()
+    {
+        var map = new Map(3, 2);
+        var p = new Position(0, 0);
+
+        var snapshot = map.CreateSnapshot();
+
+        map.SetCell(p, CellType.Water);
+        map.Restore(snapshot);
+
+        map.SetCell(p, CellType.Lava);
+        map.Restore(snapshot);
+
+        Assert.That(map.GetCell(p).Type,
+            Is.EqualTo(CellType.Ground));
+    }
+
+    // Проверка дополнительного задания
+    [Test]
+    public void Checkpoints_AreIndependent()
+    {
+        var map = new Map(3, 2);
+        var p = new Position(1, 0);
+
+        map.SetCell(p, CellType.Water);
+        map.PlacePlayer(new Position(0, 0));
+
+        map.SaveCheckpoint("First");
+
+        map.SetCell(p, CellType.Lava);
+        map.MovePlayer(new Position(2, 1));
+
+        map.SaveCheckpoint("Second");
+
+        map.RestoreCheckpoint("First");
+
+        Assert.That(map.GetCell(p).Type,
+            Is.EqualTo(CellType.Water));
+
+        Assert.That(map.Player.Position,
+            Is.EqualTo(new Position(0, 0)));
+
+        map.SetCell(p, CellType.Wall);
+        map.RestoreCheckpoint("Second");
+
+        Assert.That(map.GetCell(p).Type,
+            Is.EqualTo(CellType.Lava));
+
+        Assert.That(map.Player.Position,
+            Is.EqualTo(new Position(2, 1)));
+
+        map.RestoreCheckpoint("First");
+
+        Assert.That(map.GetCell(p).Type,
+            Is.EqualTo(CellType.Water));
+    }
+
+    [Test]
+    public void Restore_ReturnsMapSizeAndRemovedPlayer()
+    {
+        var map = new Map(3, 2);
+        var snapshot = map.CreateSnapshot();
+
+        var other = new Map(4, 4);
+
+        other.PlacePlayer(new Position(3, 3));
+
+        map.Restore(other.CreateSnapshot());
+        map.Restore(snapshot);
+
+        Assert.That(map.Width, Is.EqualTo(3));
+        Assert.That(map.Height, Is.EqualTo(2));
+        Assert.That(map.HasPlayer, Is.False);
+    }
+
+    [TestCase(0, 2)]
+    [TestCase(3, 0)]
+    [TestCase(-1, 2)]
+    public void NewMap_InvalidSize_Throws(
+        int width, int height)
+    {
+        Assert.Throws<ArgumentException>(
+            () => new Map(width, height));
     }
 
     [TestCase(-1, 0)]
-    [TestCase(0, -1)]
-    [TestCase(5, 0)]
-    [TestCase(0, 3)]
-    public void ChangeCell_RejectsInvalidPosition(int x, int y)
+    [TestCase(3, 0)]
+    [TestCase(0, 2)]
+    public void InvalidCoordinates_Throw(int x, int y)
     {
-        Map map = new Map(5, 3);
-        string original = map.ShowMap();
+        var map = new Map(3, 2);
+        var p = new Position(x, y);
 
-        Assert.Throws<ArgumentException>(() =>
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => map.GetCell(p));
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => map.SetCell(p, CellType.Wall));
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => map.MovePlayer(p));
+    }
+
+    [TestCase("3|2\n...\n..")]
+    [TestCase("3|2\n...")]
+    [TestCase("3|1\n....")]
+    [TestCase("3|1\n.a.")]
+    [TestCase("3|1\nP.P")]
+    [TestCase("0|2\n\n")]
+    public void Load_InvalidMap_Throws(string content)
+    {
+        string path = Path.GetTempFileName();
+
+        try
         {
-            map.ChangeCell(x, y, 2);
-        });
+            File.WriteAllText(path, content);
 
-        Assert.That(map.ShowMap(), Is.EqualTo(original));
-    }
-
-    [TestCase(-1, 0)]
-    [TestCase(0, -1)]
-    [TestCase(5, 0)]
-    [TestCase(0, 3)]
-    public void PlayerCell_RejectsInvalidPosition(int x, int y)
-    {
-        Map map = new Map(5, 3);
-        string original = map.ShowMap();
-
-        Assert.Throws<ArgumentException>(() =>
+            Assert.Throws<FormatException>(
+                () => Map.Load(path));
+        }
+        finally
         {
-            map.PlayerCell(x, y);
-        });
-
-        Assert.That(map.ShowMap(), Is.EqualTo(original));
+            File.Delete(path);
+        }
     }
 
     [Test]
-    public void Recovery_ReturnsFalseWithoutSnapshot()
+    public void Load_ValidMap_ReadsCellsAndPlayer()
     {
-        Map map = new Map(5, 3);
+        var map = Map.Load("map.txt");
 
-        Assert.That(map.Recovery(), Is.False);
-    }
+        Assert.That(map.Width, Is.EqualTo(10));
+        Assert.That(map.Height, Is.EqualTo(6));
 
-    [Test]
-    public void Recovery_RestoresCells()
-    {
-        Map map = new Map(5, 3);
+        Assert.That(map.GetCell(new Position(3, 2)).Type,
+            Is.EqualTo(CellType.Water));
 
-        map.ChangeCell(2, 1, 3);
-
-        string original = map.ShowMap();
-
-        map.Snapshot();
-        map.ChangeCell(2, 1, 4);
-
-        Assert.That(map.Recovery(), Is.True);
-        Assert.That(map.ShowMap(), Is.EqualTo(original));
-    }
-
-    [Test]
-    public void Recovery_RestoresPlayerPosition()
-    {
-        Map map = new Map(5, 3);
-
-        map.PlayerCell(2, 1);
-
-        string original = map.ShowMap();
-
-        map.Snapshot();
-        map.PlayerCell(4, 2);
-
-        Assert.That(map.Recovery(), Is.True);
-        Assert.That(map.ShowMap(), Is.EqualTo(original));
-    }
-
-    [Test]
-    public void Snapshot_IsIndependent()
-    {
-        Map map = new Map(5, 3);
-
-        string original = map.ShowMap();
-
-        map.Snapshot();
-
-        map.ChangeCell(1, 1, 2);
-        map.PlayerCell(3, 2);
-
-        Assert.That(map.Recovery(), Is.True);
-        Assert.That(map.ShowMap(), Is.EqualTo(original));
-
-        map.ChangeCell(2, 2, 4);
-        map.PlayerCell(4, 1);
-
-        Assert.That(map.Recovery(), Is.True);
-        Assert.That(map.ShowMap(), Is.EqualTo(original));
-    }
-
-    [Test]
-    public void Snapshot_ReplacesPreviousSnapshot()
-    {
-        Map map = new Map(5, 3);
-
-        map.Snapshot();
-
-        map.ChangeCell(2, 1, 3);
-        map.PlayerCell(3, 2);
-
-        string secondState = map.ShowMap();
-
-        map.Snapshot();
-
-        map.ChangeCell(2, 1, 4);
-        map.PlayerCell(1, 1);
-
-        Assert.That(map.Recovery(), Is.True);
-        Assert.That(map.ShowMap(), Is.EqualTo(secondState));
+        Assert.That(map.Player.Position,
+            Is.EqualTo(new Position(5, 3)));
     }
 }
