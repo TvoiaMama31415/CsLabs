@@ -113,4 +113,82 @@ public class ItemStackTests
         Assert.That(stack.ToString(),
             Is.EqualTo("Камень x25"));
     }
+    [Test]
+    public void MergeOverflow_ReturnsTwoStacks()
+    {
+        ItemStack first = new ItemStack("Камень", 700);
+        ItemStack second = new ItemStack("Камень", 500);
+
+        var result = (first + second).SplitWithOverflow();
+
+        Assert.That(result.Select(x => x.Count),
+            Is.EqualTo(new[] { 999, 201 }));
+    }
+
+    [Test]
+    public void TorchOverflow_ReturnsCorrectStacks()
+    {
+        ItemStack stack = new ItemStack("Факел", 250);
+
+        var result = stack.SplitWithOverflow();
+
+        Assert.That(result.Select(x => x.Count),
+            Is.EqualTo(new[] { 99, 99, 52 }));
+    }
+
+    [Test]
+    public void StackAtLimit_RemainsUnchanged()
+    {
+        ItemStack stack = new ItemStack("Камень", 999);
+
+        var result = stack.SplitWithOverflow();
+
+        Assert.That(result.Count, Is.EqualTo(1));
+        Assert.That(result[0].Count, Is.EqualTo(999));
+    }
+
+    [Test]
+    public void MergeIntegerOverflow_ThrowsException()
+    {
+        ItemStack first = new ItemStack("Камень", int.MaxValue);
+        ItemStack second = new ItemStack("Камень", 1);
+
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            ItemStack result = first + second;
+        });
+    }
+
+    [Test]
+    public void Inventory_MergePreservesItems()
+    {
+        Inventory inventory = new Inventory();
+
+        inventory.AddStack(new ItemStack("Камень", 700));
+        inventory.AddStack(new ItemStack("Камень", 500));
+
+        Assert.That(inventory.MergeStacks(1, 2), Is.True);
+
+        Assert.That(
+            inventory.FindStackForNumber(1).Count,
+            Is.EqualTo(999));
+
+        Assert.That(
+            inventory.FindStackForNumber(2).Count,
+            Is.EqualTo(201));
+    }
+
+    [Test]
+    public void Inventory_CannotMergeStackWithItself()
+    {
+        Inventory inventory = new Inventory();
+
+        inventory.AddStack(new ItemStack("Камень", 50));
+
+        Assert.That(inventory.MergeStacks(1, 1), Is.False);
+
+        Assert.That(
+            inventory.FindStackForNumber(1).Count,
+            Is.EqualTo(50));
+    }
 }
