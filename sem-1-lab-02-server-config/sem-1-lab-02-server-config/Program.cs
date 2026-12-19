@@ -1,24 +1,28 @@
-﻿
-using System.Text;
+﻿using System.Text;
 
 public class Program
 {
     static void Main()
     {
-        int port = ReadInt("Введите порт сервера:");
-        int ram = ReadInt("Введите объём оперативной памяти (ГБ):");
-        int players = ReadInt("Введите максимальное количество игроков:");
-        int diskSpace = ReadInt("Введите свободное место на диске (ГБ):");
+        try
+        {
+            int port = ReadInt("Введите порт сервера:");
+            int ram = ReadInt("Введите объём оперативной памяти (ГБ):");
+            int players = ReadInt("Введите максимальное количество игроков:");
+            int diskSpace = ReadInt("Введите свободное место на диске (ГБ):");
 
-        bool pvp = ReadBool("Включён ли PvP?");
-        bool peaceful = ReadBool("Включён ли мирный режим?");
-        bool backup = ReadBool("Включено ли резервное копирование?");
+            bool pvp = ReadBool("Включён ли PvP?");
+            bool peaceful = ReadBool("Включён ли мирный режим?");
+            bool backup = ReadBool("Включено ли резервное копирование?");
 
-        string result = CheckConfig(
-            port, ram, players, diskSpace,
-            pvp, peaceful, backup);
-
-        Console.WriteLine(result);
+            Console.WriteLine(CheckConfig(
+                port, ram, players, diskSpace,
+                pvp, peaceful, backup));
+        }
+        catch (EndOfStreamException ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
     }
 
     public static string CheckConfig(
@@ -32,8 +36,18 @@ public class Program
         CheckMemory(ram, errors, warnings);
         CheckPlayers(players, ram, errors, warnings);
         CheckDiskSpace(diskSpace, errors, warnings);
-        CheckGameModes(pvp, peaceful, errors);
-        CheckBackup(backup, warnings);
+
+        if (pvp && peaceful)
+        {
+            errors.AppendLine(
+                "Нельзя одновременно включить PvP и мирный режим.");
+        }
+
+        if (!backup)
+        {
+            warnings.AppendLine(
+                "Резервное копирование отключено.");
+        }
 
         return GetResult(errors, warnings);
     }
@@ -112,54 +126,31 @@ public class Program
         }
     }
 
-    private static void CheckGameModes(
-        bool pvp, bool peaceful, StringBuilder errors)
-    {
-        if (pvp && peaceful)
-        {
-            errors.AppendLine(
-                "Нельзя одновременно включить PvP и мирный режим.");
-        }
-    }
-
-    private static void CheckBackup(
-        bool backup, StringBuilder warnings)
-    {
-        if (!backup)
-        {
-            warnings.AppendLine(
-                "Резервное копирование отключено.");
-        }
-    }
-
     private static string GetResult(
         StringBuilder errors, StringBuilder warnings)
     {
+        if (errors.Length == 0 && warnings.Length == 0)
+        {
+            return "Сервер готов к запуску.";
+        }
+
         StringBuilder result = new StringBuilder();
 
         if (errors.Length > 0)
         {
             result.AppendLine("Запуск сервера невозможен.");
+            result.AppendLine("Обнаруженные ошибки:");
+            result.Append(errors);
         }
-        else if (warnings.Length > 0)
+        else
         {
             result.AppendLine(
                 "Сервер можно запустить, но необходимо предупредить администратора.");
         }
-        else
-        {
-            return "Сервер готов к запуску.";
-        }
-
-        if (errors.Length > 0)
-        {
-            result.AppendLine("\nОбнаруженные ошибки:");
-            result.Append(errors);
-        }
 
         if (warnings.Length > 0)
         {
-            result.AppendLine("\nПредупреждения:");
+            result.AppendLine("Предупреждения:");
             result.Append(warnings);
         }
 
